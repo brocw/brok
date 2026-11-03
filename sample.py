@@ -8,8 +8,8 @@ import argparse
 
 import torch
 
-from synthlm.formatting import EOS, format_prompt, load_tokenizer
-from synthlm.model import GPT, ModelConfig
+from brok.formatting import EOS, format_prompt, load_tokenizer
+from brok.model import GPT, ModelConfig
 
 
 def main():

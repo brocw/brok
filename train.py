@@ -22,8 +22,8 @@ from pathlib import Path
 
 import torch
 
-from synthlm.data import TokenSampler
-from synthlm.model import GPT, ModelConfig
+from brok.data import TokenSampler
+from brok.model import GPT, ModelConfig
 
 MODEL_KEYS = {f.name for f in fields(ModelConfig)}
 

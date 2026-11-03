@@ -20,8 +20,8 @@ import numpy as np
 import pyarrow.parquet as pq
 from huggingface_hub import hf_hub_download
 
-from synthlm.data import TOKEN_DTYPE
-from synthlm.formatting import format_row, load_tokenizer
+from brok.data import TOKEN_DTYPE
+from brok.formatting import format_row, load_tokenizer
 
 REPO = "PleIAs/SYNTH"
 COLUMNS = ["language", "query", "synthetic_reasoning", "synthetic_answer"]

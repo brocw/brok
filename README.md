@@ -1,4 +1,4 @@
-# synth-lm
+# brok
 
 Pretrain a small Llama-style language model from scratch on [PleIAs/SYNTH](https://huggingface.co/datasets/PleIAs/SYNTH)
 on a single consumer GPU (target: AMD RX 9070 XT, 16 GB, ROCm). The scripts also run on CPU,
@@ -13,9 +13,9 @@ Training can be **stopped and resumed at any time**, so you can use the machine 
 | `prepare_data.py` | Downloads SYNTH parquet files and tokenizes them into `data/{train,val}/*.bin` (uint16). Resumable. |
 | `train.py` | Training loop: bf16 autocast, AdamW, warmup-stable-decay LR, checkpoint/resume. |
 | `sample.py` | Generates a response from a checkpoint. |
-| `synthlm/model.py` | The model: RMSNorm, RoPE, grouped-query attention, SwiGLU, tied embeddings. |
-| `synthlm/data.py` | Memory-mapped shards with stateless random sampling, so resume is exact. |
-| `synthlm/formatting.py` | Turns a SYNTH row into text in Baguettotron's chat format; loads the tokenizer. |
+| `brok/model.py` | The model: RMSNorm, RoPE, grouped-query attention, SwiGLU, tied embeddings. |
+| `brok/data.py` | Memory-mapped shards with stateless random sampling, so resume is exact. |
+| `brok/formatting.py` | Turns a SYNTH row into text in Baguettotron's chat format; loads the tokenizer. |
 | `scripts/check_gpu.py` | Verifies that PyTorch sees the GPU and benchmarks bf16 matmul. |
 | `configs/*.json` | Run configs (see below). |
 
