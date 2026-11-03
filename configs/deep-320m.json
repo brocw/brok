@@ -1,0 +1,6 @@
+{
+  "run_name": "deep-320m",
+  "d_model": 576, "n_layers": 80, "n_heads": 9, "n_kv_heads": 3, "d_ff": 1536,
+  "seq_len": 1024, "micro_batch": 16, "grad_accum": 16,
+  "max_steps": 120000, "warmup_steps": 2000, "lr": 1e-3
+}

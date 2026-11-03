@@ -1,0 +1,5 @@
+# Install PyTorch separately first (ROCm build on the 9070 XT machine) -- see README.
+numpy
+pyarrow
+tokenizers
+huggingface_hub
