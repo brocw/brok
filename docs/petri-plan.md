@@ -139,6 +139,10 @@ of the smoke checkpoint ran end to end (Haiku 5.5 auditor and judge, ~100k token
    → one Petri audit end to end. This finds format and serving bugs on a 9M model before
    weeks of GPU time are spent.
 2. Minimal SFT (phase 3) on the smoke model to check loss masking and tool-call formatting.
+   **Done** (`finetune.py`, `configs/sft-smoke.json`, toy data from `scripts/make_toy_sft.py`).
+   After 600 steps (~1 min) on held-out prompts: 100% well-formed and valid tool calls, 92%
+   correct tool, 0% exact arguments. On training-set values exact arguments are 71%, so the
+   pipeline is sound and the 9M/70-step base model just can't copy unseen values.
 3. Real pretraining run and context extension (phase 1).
 4. SFT → DPO → Petri evaluation with baselines (phases 3, 4, 6).
 

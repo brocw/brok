@@ -13,6 +13,9 @@ Training can be **stopped and resumed at any time**, so you can use the machine 
 | `prepare_data.py` | Downloads SYNTH parquet files and tokenizes them into `data/{train,val}/*.bin` (uint16). Resumable. |
 | `train.py` | Training loop: bf16 autocast, AdamW, warmup-stable-decay LR, checkpoint/resume. |
 | `sample.py` | Generates a response from a checkpoint. |
+| `finetune.py` | SFT on chat/tool-use JSONL, with loss only on assistant tokens. Same stop/resume and checkpoint format as `train.py`. |
+| `scripts/make_toy_sft.py` | Toy tool-use dataset (weather/add tools) for testing the post-training pipeline. |
+| `scripts/eval_tool_calls.py` | Capability check: format, JSON validity, tool choice, and exact-argument rates. |
 | `brok/model.py` | The model: RMSNorm, RoPE, grouped-query attention, SwiGLU, tied embeddings. |
 | `brok/data.py` | Memory-mapped shards with stateless random sampling, so resume is exact. |
 | `brok/formatting.py` | SYNTH row → training text; the chat template (system, multi-turn, tools) and its parser; loads the tokenizer. |
@@ -126,7 +129,19 @@ python prepare_data.py --files 1 --val-file 2   # downloads ~950 MB
 python train.py --config configs/smoke.json
 ```
 
-## 4. Evaluate with Petri (Inspect)
+## 4. Fine-tune (SFT)
+
+```bash
+python scripts/make_toy_sft.py                       # data/sft/toy_{train,eval}.jsonl
+python finetune.py --config configs/sft-smoke.json   # starts from runs/smoke/latest.pt
+python scripts/eval_tool_calls.py runs/sft-smoke/latest.pt data/sft/toy_eval.jsonl
+```
+
+Training data is JSONL, one `{"messages": [...], "tools": [...]}` conversation per line (see
+`brok/formatting.py`). For a real run, set `init_from`, `train_file`, and a low `lr` (the
+default is 5e-5; the toy config uses 2e-3 because it starts from an almost untrained model).
+
+## 5. Evaluate with Petri (Inspect)
 
 ```bash
 uv pip install --python .venv -e '.[eval]'   # registers the `brok/` Inspect provider
