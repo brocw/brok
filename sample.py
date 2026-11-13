@@ -9,7 +9,7 @@ import argparse
 import torch
 
 from brok.formatting import EOS, format_prompt, load_tokenizer
-from brok.model import GPT, ModelConfig
+from brok.hf import load_gpt
 
 
 def main():
@@ -22,13 +22,7 @@ def main():
     ap.add_argument("--device", default="cuda" if torch.cuda.is_available() else "cpu")
     args = ap.parse_args()
 
-    ckpt = torch.load(args.checkpoint, map_location="cpu", weights_only=False)
-    cfg = ckpt["config"]
-    mcfg = ModelConfig(**{k: v for k, v in cfg.items() if k in ModelConfig.__dataclass_fields__})
-    mcfg.max_seq_len = max(mcfg.max_seq_len, cfg["seq_len"])
-    model = GPT(mcfg)
-    model.load_state_dict(ckpt["model"])
-    model.to(args.device).eval()
+    model, ckpt = load_gpt(args.checkpoint, args.device)
     print(f"[step {ckpt['step']}, {ckpt['tokens_seen'] / 1e9:.2f}B tokens seen]\n")
 
     tok = load_tokenizer()

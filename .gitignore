@@ -5,3 +5,8 @@ data/
 runs/
 *.pt
 *.tmp
+.env
+prepare.out
+exports/
+logs/
+*.egg-info/

@@ -77,8 +77,16 @@ parser):
 </tool_response><|im_end|>
 ```
 
-Decide whether `<think>` blocks from earlier turns are kept or stripped in later turns, and
-apply the same rule in training and inference.
+**Done** (`brok/formatting.py`, `tests/test_chat_template.py`). Decisions:
+
+- `<think>` is kept only for assistant turns after the last user message (the current agentic
+  loop, as in Qwen3). Earlier turns are rendered with an empty `<think>\n</think>\n`.
+- `chat_segments` marks loss targets: assistant turns that keep their reasoning, from after
+  `<|im_start|>assistant\n<think>\n` through `<|im_end|>`. Stripped turns are not targets.
+- Tool schemas go one JSON object per line inside `<tools>`; one `tool` turn per tool result.
+- `<tool_call>` etc. are plain text (~5 tokens each); only `<|im_start|>`, `<|im_end|>`,
+  `<think>` are special tokens. Newlines tokenize on their own, so segment boundaries are safe.
+- Generation stops at `<|im_end|>` or `<|im_start|>` (a hallucinated next turn).
 
 ### 3. Supervised fine-tuning (chatbot)
 
@@ -109,6 +117,10 @@ Data mix (candidates):
   2. Fallback: a custom Inspect model provider in this repo that loads the checkpoint directly
      and parses `<tool_call>` itself
 - Verify: a round trip through Inspect with a dummy tool returns a correctly parsed tool call.
+
+**Done:** export with logit check (`scripts/export_hf.py`) and the custom Inspect provider
+(fallback 2, `brok/inspect_provider.py`); vLLM on ROCm is untried. A 1-seed, 5-turn Petri audit
+of the smoke checkpoint ran end to end (Haiku 5.5 auditor and judge, ~100k tokens).
 
 ### 6. Evaluation
 

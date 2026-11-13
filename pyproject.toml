@@ -1,0 +1,18 @@
+[build-system]
+requires = ["setuptools>=64"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "brok"
+version = "0.1.0"
+requires-python = ">=3.10"
+# torch is installed separately (ROCm build) -- see README. Core deps are in requirements.txt.
+
+[project.optional-dependencies]
+eval = ["transformers>=5", "safetensors", "inspect-ai", "inspect-petri==3.1.1", "anthropic", "pytest"]
+
+[project.entry-points.inspect_ai]
+brok = "brok._registry"
+
+[tool.setuptools]
+packages = ["brok"]

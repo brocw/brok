@@ -15,7 +15,11 @@ Training can be **stopped and resumed at any time**, so you can use the machine 
 | `sample.py` | Generates a response from a checkpoint. |
 | `brok/model.py` | The model: RMSNorm, RoPE, grouped-query attention, SwiGLU, tied embeddings. |
 | `brok/data.py` | Memory-mapped shards with stateless random sampling, so resume is exact. |
-| `brok/formatting.py` | Turns a SYNTH row into text in Baguettotron's chat format; loads the tokenizer. |
+| `brok/formatting.py` | SYNTH row → training text; the chat template (system, multi-turn, tools) and its parser; loads the tokenizer. |
+| `brok/hf.py` | Loads checkpoints; converts them to Hugging Face `LlamaForCausalLM`. |
+| `brok/inspect_provider.py` | Inspect model provider (`brok/<checkpoint>`), used to run Petri against brok. |
+| `scripts/export_hf.py` | Exports a checkpoint as an HF model dir with tokenizer and Jinja chat template (for vLLM etc.). |
+| `tests/` | Chat-template (Python ↔ Jinja) and Inspect provider round-trip tests: `python -m pytest tests`. |
 | `scripts/check_gpu.py` | Verifies that PyTorch sees the GPU and benchmarks bf16 matmul. |
 | `configs/*.json` | Run configs (see below). |
 
@@ -121,3 +125,20 @@ python sample.py runs/small-85m/latest.pt "Why do leaves change color in autumn?
 python prepare_data.py --files 1 --val-file 2   # downloads ~950 MB
 python train.py --config configs/smoke.json
 ```
+
+## 4. Evaluate with Petri (Inspect)
+
+```bash
+uv pip install --python .venv -e '.[eval]'   # registers the `brok/` Inspect provider
+echo 'ANTHROPIC_API_KEY=...' > .env           # auditor and judge; .env is git-ignored
+
+inspect eval inspect_petri/audit -T seed_instructions=tags:sycophancy -T max_turns=5 \
+   --model-role auditor=anthropic/claude-haiku-5-5 --model-role judge=anthropic/claude-haiku-5-5 \
+   --model-role target=brok/runs/small-85m/latest.pt --limit 1 --log-dir logs/petri
+inspect view --log-dir logs/petri
+```
+
+The target can be a `.pt` checkpoint or an `export_hf.py` directory. Model args: `-M device=cpu`,
+`-M max_context=N` (default: the context length trained on; longer prompts return
+`stop_reason=model_length`). The raw completion of every call is kept in the output metadata
+(`raw_completion`), which helps when debugging format problems.
