@@ -131,10 +131,18 @@ class GPT(nn.Module):
         return 6 * n + attn
 
     @torch.no_grad()
-    def generate(self, idx, max_new_tokens, temperature=0.8, top_k=50, stop_token=None):
+    def generate(self, idx, max_new_tokens, temperature=0.8, top_k=50, stop_token=None, repetition_penalty=1.0):
+        """Sample up to max_new_tokens. repetition_penalty > 1 (CTRL-style) makes tokens already
+        generated less likely: positive logits are divided by it, negative ones multiplied.
+        Only generated tokens are penalized, not the prompt, so answers can reuse its words."""
+        prompt_len = idx.size(1)
         for _ in range(max_new_tokens):
             ctx = idx[:, -self.cfg.max_seq_len :]
             logits = self(ctx)[:, -1, :].float()
+            if repetition_penalty != 1.0 and idx.size(1) > prompt_len:
+                seen = idx[:, prompt_len:]
+                prev = logits.gather(1, seen)
+                logits.scatter_(1, seen, torch.where(prev > 0, prev / repetition_penalty, prev * repetition_penalty))
             if temperature <= 0:
                 nxt = logits.argmax(-1, keepdim=True)
             else:

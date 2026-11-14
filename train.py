@@ -52,6 +52,21 @@ DEFAULTS = {
     "compile": True,
     "device": "auto",
     "dtype": "bfloat16",
+    # Periodic generations on fixed prompts, to watch the model learn. Printed and appended to
+    # runs/<run_name>/samples.jsonl. Same seed every time, so changes come from the weights.
+    "sample_every_tokens": 100_000_000,  # 0 = off
+    "sample_prompts": [
+        "Why is the sky blue?",
+        "What is the capital of France, and what is it known for?",
+        "Explain how photosynthesis works.",
+        "Write a short poem about the ocean.",
+        "If I have 3 apples and buy 5 more, then eat 2, how many do I have?",
+        "Who wrote Pride and Prejudice?",
+    ],
+    "sample_max_new_tokens": 256,
+    "sample_temperature": 0.7,
+    "sample_top_k": 50,
+    "sample_repetition_penalty": 1.1,
 }
 
 
@@ -137,7 +152,7 @@ def main():
         changed = {k for k in MODEL_KEYS if k in overrides and overrides[k] != saved.get(k)}
         if changed:
             raise SystemExit(f"Cannot change model shape on resume: {sorted(changed)}. Use a new run_name.")
-        cfg = {**saved, **overrides}
+        cfg = {**DEFAULTS, **saved, **overrides}  # DEFAULTS: keys added since the run started
         print(f"Resuming {run_dir} from step {ckpt['step']}")
     (run_dir / "config.json").write_text(json.dumps(cfg, indent=2))
 
@@ -199,6 +214,37 @@ def main():
         fwd_model.train()
         return sum(losses) / len(losses)
 
+    tok = None
+    if cfg["sample_every_tokens"] and cfg["sample_prompts"]:
+        from brok.formatting import EOS, format_prompt, load_tokenizer
+
+        tok = load_tokenizer()
+        sample_ids = [tok.encode(format_prompt(p), add_special_tokens=False).ids for p in cfg["sample_prompts"]]
+        stop_id = tok.token_to_id(EOS)
+
+    @torch.no_grad()
+    def write_samples():
+        model.eval()  # uncompiled model: generation's growing lengths would keep recompiling
+        t0 = time.time()
+        print(f"[samples] step {step} | {tokens_seen / 1e6:,.0f}M tokens", flush=True)
+        with torch.random.fork_rng(devices=[device] if on_gpu else []):
+            torch.manual_seed(cfg["seed"])
+            for prompt, ids in zip(cfg["sample_prompts"], sample_ids):
+                idx = torch.tensor([ids], device=device)
+                with amp:
+                    out = model.generate(
+                        idx, cfg["sample_max_new_tokens"], cfg["sample_temperature"], cfg["sample_top_k"],
+                        stop_token=stop_id, repetition_penalty=cfg["sample_repetition_penalty"],
+                    )
+                text = tok.decode(out[0, len(ids):].tolist(), skip_special_tokens=False)
+                print(f"--- {prompt}\n{text}\n", flush=True)
+                samples_log.write(json.dumps({"step": step, "tokens": tokens_seen, "prompt": prompt, "output": text}) + "\n")
+        samples_log.flush()
+        model.train()
+        elapsed = time.time() - t0
+        print(f"[samples] done in {elapsed:.1f}s", flush=True)
+        return elapsed
+
     def checkpoint(reason):
         extra = {"tokens_seen": tokens_seen, "train_seconds": train_seconds}
         save_checkpoint(ckpt_path, model, opt, step, cfg, extra)
@@ -207,6 +253,7 @@ def main():
         print(f"[checkpoint] step {step} ({reason}) -> {ckpt_path}", flush=True)
 
     log = open(run_dir / "log.jsonl", "a")
+    samples_log = open(run_dir / "samples.jsonl", "a") if tok else None
     stop = StopFlag()
     flops_per_step = model.flops_per_token(cfg["seq_len"]) * tokens_per_step
     last_ckpt = time.time()
@@ -263,6 +310,10 @@ def main():
             log.write(json.dumps({"step": step, "val_loss": val}) + "\n")
             log.flush()
 
+        every = cfg["sample_every_tokens"]
+        if tok and (tokens_seen // every > (tokens_seen - tokens_per_step) // every or step == cfg["max_steps"]):
+            t_log += write_samples()  # keep generation time out of the throughput numbers
+
         if cfg["keep_every"] and step % cfg["keep_every"] == 0:
             checkpoint("keep")
             last_ckpt = time.time()
@@ -272,6 +323,8 @@ def main():
 
     checkpoint("stop" if stop.requested else "done")
     log.close()
+    if samples_log:
+        samples_log.close()
     hours = train_seconds / 3600
     print(f"{'Paused' if stop.requested else 'Finished'} at step {step}/{cfg['max_steps']} "
           f"({tokens_seen / 1e9:.2f}B tokens, {hours:.1f}h of training so far)")

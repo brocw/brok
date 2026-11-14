@@ -116,11 +116,21 @@ resume afterwards.
 `runs/<run_name>/log.jsonl` records the loss, LR, grad norm, throughput, and periodic validation
 loss as one JSON object per line.
 
+Every `sample_every_tokens` (default 100M) and at the end of the run, the model generates
+answers to the fixed prompts in `sample_prompts`. They're printed to the log and appended to
+`runs/<run_name>/samples.jsonl` with the step and token count. The seed is the same every time,
+so differences between rounds come from the weights. Set it to 0 to turn this off, or change it
+on resume, for example `--set sample_every_tokens=50000000`.
+
 ## 3. Sample
 
 ```bash
 python sample.py runs/small-85m/latest.pt "Why do leaves change color in autumn?"
 ```
+
+`--repetition-penalty` (default 1.1, 1.0 = off) makes already-generated tokens less likely,
+which stops small models from looping. `--temperature`, `--top-k` and `--max-new-tokens` are
+also available.
 
 ## Smoke test (any machine, CPU is fine)
 
