@@ -21,6 +21,10 @@ from dataclasses import fields
 from pathlib import Path
 
 import torch
+from dotenv import load_dotenv
+
+# Pick up HF_TOKEN (etc.) from the repo's .env; real environment variables take precedence.
+load_dotenv(Path(__file__).resolve().parent / ".env")
 
 from brok.data import TokenSampler
 from brok.model import GPT, ModelConfig

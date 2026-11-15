@@ -3,3 +3,4 @@ numpy
 pyarrow
 tokenizers
 huggingface_hub
+python-dotenv
