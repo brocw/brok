@@ -122,6 +122,22 @@ answers to the fixed prompts in `sample_prompts`. They're printed to the log and
 so differences between rounds come from the weights. Set it to 0 to turn this off, or change it
 on resume, for example `--set sample_every_tokens=50000000`.
 
+### Context extension
+
+`configs/small-85m-ctx4k.json` continues the finished 85M run at 4,096 tokens with
+`rope_theta` raised from 10k to 500k (~0.5B tokens, ~3 h on a 9070 XT):
+
+```bash
+python train.py --config configs/small-85m-ctx4k.json
+```
+
+`init_from` starts a new run from another run's weights with a fresh optimizer, schedule and
+token count; model keys missing from the config come from that checkpoint. Validation loss is
+also logged per 1k span of position (`val_loss_by_pos`), and a baseline eval runs at step 0, so
+you can check that positions beyond the old context end up as good as early ones. Windows are
+packed SYNTH documents with no document masking: masking would keep attention within one
+~800-token document, so the model would never practise long distances.
+
 ## 3. Sample
 
 ```bash

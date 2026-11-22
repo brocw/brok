@@ -1,0 +1,9 @@
+{
+  "run_name": "small-85m-ctx4k",
+  "init_from": "runs/small-85m/latest.pt",
+  "rope_theta": 500000.0,
+  "seq_len": 4096, "micro_batch": 2, "grad_accum": 32,
+  "max_steps": 2000, "warmup_steps": 100, "decay_frac": 0.5, "lr": 3e-4,
+  "eval_interval": 250, "eval_batches": 50, "keep_every": 1000,
+  "sample_every_tokens": 131072000
+}

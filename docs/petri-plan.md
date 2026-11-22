@@ -51,6 +51,13 @@ contexts of several thousand tokens. It must also be reachable as an Inspect mod
 - Then add a **context-extension** phase at 4k–8k tokens: raise `rope_theta`, train on longer
   packed sequences for a few hundred million tokens, and check validation loss at long contexts.
 
+**Done (setup):** `init_from` in `train.py` and `configs/small-85m-ctx4k.json` (4k, theta 500k,
+0.52B tokens). Pretraining of small-85m finished at val loss 1.867 (10.5B tokens). Models larger
+than 85M will be trained on rented cloud GPUs; the local 9070 XT is for small runs.
+Result (`runs/small-85m-ctx4k`, ~3 h): val loss per 1k span of position went from
+2.65/3.27/3.66/3.95 at step 0 to 1.875/1.754/1.739/1.753. The 0-1k span matches the 1k model
+(1.867), and later positions are better, so the model uses the longer context.
+
 ### 2. Chat template with system, multi-turn, and tools
 
 Extend `brok/formatting.py` into a full template. Keep the existing `<|im_start|>`/`<|im_end|>`

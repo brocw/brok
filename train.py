@@ -8,6 +8,10 @@
 Overrides: --set key=value (repeatable), e.g. --set max_steps=60000 --set micro_batch=16
 On resume the run's saved config is used, with --set overrides applied on top (handy for
 extending max_steps). Model-shape keys cannot change mid-run.
+
+Continued pretraining (e.g. context extension): set init_from to another run's checkpoint.
+A new run starts from its weights with a fresh optimizer, LR schedule and token count. Model
+keys missing from the config are taken from that checkpoint; rope_theta and seq_len may differ.
 """
 
 import argparse
@@ -21,6 +25,7 @@ from dataclasses import fields
 from pathlib import Path
 
 import torch
+import torch.nn.functional as F
 from dotenv import load_dotenv
 
 # Pick up HF_TOKEN (etc.) from the repo's .env; real environment variables take precedence.
@@ -33,6 +38,7 @@ MODEL_KEYS = {f.name for f in fields(ModelConfig)}
 
 DEFAULTS = {
     "run_name": "default",
+    "init_from": None,  # checkpoint to take initial weights from (new runs only)
     "data_dir": "data",
     "out_dir": "runs",
     "seed": 1337,
@@ -149,7 +155,7 @@ def main():
     run_dir.mkdir(parents=True, exist_ok=True)
     ckpt_path = run_dir / "latest.pt"
 
-    ckpt = None
+    ckpt, init = None, None
     if ckpt_path.exists() and not args.fresh:
         ckpt = torch.load(ckpt_path, map_location="cpu", weights_only=False)
         saved = ckpt["config"]
@@ -158,6 +164,22 @@ def main():
             raise SystemExit(f"Cannot change model shape on resume: {sorted(changed)}. Use a new run_name.")
         cfg = {**DEFAULTS, **saved, **overrides}  # DEFAULTS: keys added since the run started
         print(f"Resuming {run_dir} from step {ckpt['step']}")
+    elif cfg["init_from"]:
+        init = torch.load(cfg["init_from"], map_location="cpu", weights_only=False)
+        src = init["config"]
+        for k in MODEL_KEYS - {"max_seq_len"}:  # max_seq_len follows seq_len below
+            if k not in cfg and k in src:
+                cfg[k] = src[k]
+        shape_keys = MODEL_KEYS - {"max_seq_len", "rope_theta", "norm_eps"}
+        clash = {k: (src[k], cfg[k]) for k in shape_keys if k in src and src[k] != cfg[k]}
+        if clash:
+            raise SystemExit(f"init_from has a different model shape (source, config): {clash}")
+        cfg["init_source"] = {"path": str(cfg["init_from"]), "step": init["step"],
+                              "tokens_seen": init.get("tokens_seen", 0), "rope_theta": src.get("rope_theta", 10000.0),
+                              "seq_len": src.get("seq_len")}
+        print(f"Initializing from {cfg['init_from']} (step {init['step']}, "
+              f"rope_theta {cfg['init_source']['rope_theta']:g} -> {cfg.get('rope_theta', 10000.0):g}, "
+              f"seq_len {cfg['init_source']['seq_len']} -> {cfg['seq_len']})")
     (run_dir / "config.json").write_text(json.dumps(cfg, indent=2))
 
     # Device / precision
@@ -194,6 +216,9 @@ def main():
         opt.load_state_dict(ckpt["optimizer"])
         step, tokens_seen, train_seconds = ckpt["step"], ckpt["tokens_seen"], ckpt["train_seconds"]
         del ckpt
+    elif init is not None:
+        model.load_state_dict(init["model"])  # RoPE tables are buffers rebuilt from rope_theta
+        del init
 
     fwd_model = torch.compile(model) if cfg["compile"] and on_gpu else model
 
@@ -206,17 +231,36 @@ def main():
         f"{tokens_per_step:,} tokens/step -> {cfg['max_steps'] * tokens_per_step / 1e9:.2f}B tokens total"
     )
 
+    # Validation loss is also reported per 1024-token span of position, so a context extension
+    # shows whether late positions (beyond the old context) are as good as early ones.
+    span = 1024
+    n_spans = cfg["seq_len"] // span if cfg["seq_len"] > span and cfg["seq_len"] % span == 0 else 1
+
     @torch.no_grad()
     def evaluate():
         fwd_model.eval()
-        losses = []
+        total = torch.zeros(n_spans, device=device)
         for i in range(cfg["eval_batches"]):  # same batches every time -> comparable numbers
             x, y = val_data.batch(cfg["micro_batch"], step=0, micro_step=i, device=device)
             with amp:
-                _, loss = fwd_model(x, y)
-            losses.append(loss.item())
+                logits = fwd_model(x)
+            loss = F.cross_entropy(logits.float().flatten(0, 1), y.flatten(), reduction="none")
+            total += loss.view(x.size(0), n_spans, -1).mean(dim=(0, 2))
+            del logits, loss
         fwd_model.train()
-        return sum(losses) / len(losses)
+        by_span = (total / cfg["eval_batches"]).tolist()
+        return sum(by_span) / n_spans, by_span
+
+    def log_eval():
+        val, by_span = evaluate()
+        rec = {"step": step, "val_loss": val}
+        msg = f"[eval] step {step} | val loss {val:.4f} | ppl {math.exp(val):.2f}"
+        if n_spans > 1:
+            rec["val_loss_by_pos"] = by_span
+            msg += " | by 1k span: " + " ".join(f"{v:.3f}" for v in by_span)
+        print(msg, flush=True)
+        log.write(json.dumps(rec) + "\n")
+        log.flush()
 
     tok = None
     if cfg["sample_every_tokens"] and cfg["sample_prompts"]:
@@ -262,6 +306,9 @@ def main():
     flops_per_step = model.flops_per_token(cfg["seq_len"]) * tokens_per_step
     last_ckpt = time.time()
     t_log, steps_since_log = time.time(), 0
+
+    if step == 0 and cfg["init_from"]:
+        log_eval()  # baseline: the source weights at the new context length and rope_theta
 
     fwd_model.train()
     while step < cfg["max_steps"] and not stop.requested:
@@ -309,10 +356,7 @@ def main():
             t_log, steps_since_log = time.time(), 0
 
         if step % cfg["eval_interval"] == 0 or step == cfg["max_steps"]:
-            val = evaluate()
-            print(f"[eval] step {step} | val loss {val:.4f} | ppl {math.exp(val):.2f}", flush=True)
-            log.write(json.dumps({"step": step, "val_loss": val}) + "\n")
-            log.flush()
+            log_eval()
 
         every = cfg["sample_every_tokens"]
         if tok and (tokens_seen // every > (tokens_seen - tokens_per_step) // every or step == cfg["max_steps"]):
