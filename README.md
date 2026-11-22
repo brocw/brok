@@ -15,6 +15,7 @@ Training can be **stopped and resumed at any time**, so you can use the machine 
 | `sample.py` | Generates a response from a checkpoint. |
 | `finetune.py` | SFT on chat/tool-use JSONL, with loss only on assistant tokens. Same stop/resume and checkpoint format as `train.py`. |
 | `scripts/make_toy_sft.py` | Toy tool-use dataset (weather/add tools) for testing the post-training pipeline. |
+| `scripts/build_sft_mix.py` | Real SFT mix: SmolTalk chat, four tool-calling datasets, a SYNTH slice with reasoning. |
 | `scripts/eval_tool_calls.py` | Capability check: format, JSON validity, tool choice, and exact-argument rates. |
 | `brok/model.py` | The model: RMSNorm, RoPE, grouped-query attention, SwiGLU, tied embeddings. |
 | `brok/data.py` | Memory-mapped shards with stateless random sampling, so resume is exact. |
@@ -164,8 +165,30 @@ python scripts/eval_tool_calls.py runs/sft-smoke/latest.pt data/sft/toy_eval.jso
 ```
 
 Training data is JSONL, one `{"messages": [...], "tools": [...]}` conversation per line (see
-`brok/formatting.py`). For a real run, set `init_from`, `train_file`, and a low `lr` (the
-default is 5e-5; the toy config uses 2e-3 because it starts from an almost untrained model).
+`brok/formatting.py`). Micro-batches are length-sorted and hold up to `batch_tokens` padded
+tokens, so short and long conversations both batch efficiently.
+
+### Real run: small-85m-ctx4k → chat + tools
+
+```bash
+python scripts/build_sft_mix.py                       # data/sft/mix_{train,val}.jsonl, tool_eval.jsonl
+python finetune.py --config configs/sft-85m.json      # ~2 epochs, ~2.4 h on a 9070 XT
+python scripts/eval_tool_calls.py runs/sft-85m/latest.pt data/sft/tool_eval.jsonl
+```
+
+The mix (295k conversations, ~226M tokens, 169M of them loss targets):
+
+| Source | Conversations | What it teaches |
+|---|---|---|
+| [smol-smoltalk](https://huggingface.co/datasets/HuggingFaceTB/smol-smoltalk) | 200k | General multi-turn chat, system prompts |
+| [smoltalk apigen-80k](https://huggingface.co/datasets/HuggingFaceTB/smoltalk) | 40k | Single-turn tool calls, incl. "can't do this" |
+| [hermes-function-calling-v1](https://huggingface.co/datasets/NousResearch/hermes-function-calling-v1) | 7k | Multi-turn calls with tool results |
+| [ToolACE](https://huggingface.co/datasets/Team-ACE/ToolACE) | 10k | Multi-turn calls with tool results |
+| SYNTH (`data/raw/synth_001.parquet`) | 39k | Q&A *with* reasoning, so `<think>` isn't lost |
+
+Only SYNTH has reasoning; the rest train with an empty `<think>` block. The tool sources'
+system prompts describe other call formats, so they are replaced with short generic ones.
+Conversations without reasoning are trained on all assistant turns in one pass.
 
 ## 5. Evaluate with Petri (Inspect)
 

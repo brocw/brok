@@ -92,14 +92,16 @@ def _tool_call_json(call: dict) -> str:
     return '{"name": ' + _dumps(fn["name"]) + ', "arguments": ' + args + "}"
 
 
-def chat_segments(messages: list[dict], tools: list[dict] | None = None, add_generation_prompt=False):
+def chat_segments(messages: list[dict], tools: list[dict] | None = None, add_generation_prompt=False,
+                  target_all_turns=False):
     """Render a conversation as (text, is_target) pieces; concatenated, they equal `render_chat`.
 
     Targets are the assistant tokens a model should learn to produce: everything after the
     generation prompt through `<|im_end|>`, for assistant turns that keep their reasoning.
     Turns whose reasoning was stripped are not targets (they would teach empty thinking). To
     train on every turn of a multi-turn conversation, render each prefix that ends in an
-    assistant turn separately.
+    assistant turn separately; or, when no turn has reasoning (so stripping changes nothing), pass
+    `target_all_turns=True` to train on every assistant turn in one pass.
     """
     segs: list[tuple[str, bool]] = []
     msgs = list(messages)
@@ -126,7 +128,7 @@ def chat_segments(messages: list[dict], tools: list[dict] | None = None, add_gen
             parts = [content] if content else []
             parts += [f"<tool_call>\n{_tool_call_json(c)}\n</tool_call>" for c in m.get("tool_calls") or []]
             segs.append((GENERATION_PROMPT, False))
-            segs.append((f"{reasoning}</think>\n" + "\n".join(parts) + "<|im_end|>\n", keep))
+            segs.append((f"{reasoning}</think>\n" + "\n".join(parts) + "<|im_end|>\n", keep or target_all_turns))
         else:
             raise ValueError(f"unknown role {role!r}")
 

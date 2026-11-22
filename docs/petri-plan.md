@@ -105,6 +105,11 @@ Data mix (candidates):
 - Tool and function calling (e.g. xLAM, ToolACE, Hermes function-calling)
 - A slice of SYNTH in the same format, so reasoning ability isn't lost
 
+**In progress:** `scripts/build_sft_mix.py` builds the mix (smol-smoltalk 200k, apigen 40k,
+Hermes 7k, ToolACE 10k, SYNTH 39k; ~226M tokens) and `configs/sft-85m.json` trains
+`small-85m-ctx4k` on it for ~2 epochs at 4k context (lr 2e-4, ~2.4 h). Tool-call capability is
+checked on 300 held-out apigen prompts (`data/sft/tool_eval.jsonl`).
+
 ### 4. Alignment post-training
 
 - Preference optimisation (DPO) on helpfulness/harmlessness pairs

@@ -1,0 +1,9 @@
+{
+  "run_name": "sft-85m",
+  "init_from": "runs/small-85m-ctx4k/latest.pt",
+  "train_file": "data/sft/mix_train.jsonl",
+  "val_file": "data/sft/mix_val.jsonl",
+  "seq_len": 4096, "batch_tokens": 8192, "grad_accum": 16,
+  "max_steps": 3700, "warmup_steps": 100, "lr": 2e-4, "decay_frac": 1.0, "compile": true,
+  "eval_interval": 250, "log_interval": 10, "keep_every": 1000
+}
