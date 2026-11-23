@@ -190,6 +190,16 @@ Only SYNTH has reasoning; the rest train with an empty `<think>` block. The tool
 system prompts describe other call formats, so they are replaced with short generic ones.
 Conversations without reasoning are trained on all assistant turns in one pass.
 
+Result (~2.6 h): val loss 2.076 → 1.382. On `tool_eval.jsonl` with `--max-new-tokens 512`
+(the default 128 cuts off prompts that need several calls):
+
+| format_ok | valid | decision | name | exact |
+|---|---|---|---|---|
+| 97.7% | 94.7% | 98.3% | 93.5% | 62.5% |
+
+The model reasons on SYNTH-style questions and skips `<think>` elsewhere, even when asked to
+think.
+
 ## 5. Evaluate with Petri (Inspect)
 
 ```bash

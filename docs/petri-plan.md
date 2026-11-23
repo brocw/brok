@@ -105,10 +105,20 @@ Data mix (candidates):
 - Tool and function calling (e.g. xLAM, ToolACE, Hermes function-calling)
 - A slice of SYNTH in the same format, so reasoning ability isn't lost
 
-**In progress:** `scripts/build_sft_mix.py` builds the mix (smol-smoltalk 200k, apigen 40k,
+**Done:** `scripts/build_sft_mix.py` builds the mix (smol-smoltalk 200k, apigen 40k,
 Hermes 7k, ToolACE 10k, SYNTH 39k; ~226M tokens) and `configs/sft-85m.json` trains
 `small-85m-ctx4k` on it for ~2 epochs at 4k context (lr 2e-4, ~2.4 h). Tool-call capability is
 checked on 300 held-out apigen prompts (`data/sft/tool_eval.jsonl`).
+
+Result (`runs/sft-85m`, 3,700 steps, 1.94 epochs, 456M tokens, ~2.6 h): val loss 2.076 → 1.382,
+still falling slowly at the end. Train loss drops ~0.07 at the epoch boundary (some
+memorisation), but val loss kept improving through epoch 2. Tool eval with
+`--max-new-tokens 512` (at the default 128, multi-call prompts get truncated and format/valid
+read 91.3%/89.7%): format_ok 97.7%, valid 94.7%, decision 98.3%, name 93.5%, exact 62.5%.
+Arguments are the weak spot. Only 9 eval prompts expect no call, so the decision score says
+little about restraint. Plain chat is fluent but often wrong (85M). Reasoning follows the
+prompt's style, not the request: the model opens `<think>` on 97% of SYNTH-style val prompts and
+closes it at once on 99% of others, even when asked to think.
 
 ### 4. Alignment post-training
 
